@@ -1,4 +1,3 @@
-import os
 import hashlib
 import time
 import requests
@@ -67,12 +66,6 @@ def fetch_total_asset_overview():
 
     try:
         res = requests.get(url, headers=headers)
-        print(
-            f"[BALANCE] HTTP {res.status_code} | "
-            f"type={res.headers.get('Content-Type', 'missing')} | "
-            f"bytes={len(res.content)} | redirects={len(res.history)}",
-            flush=True,
-        )
         data = res.json()
 
         if data.get("code") != 0:
@@ -98,14 +91,42 @@ def fetch_total_asset_overview():
         return 0.0
 
 def open_trade(side, symbol):
-    leverage = 5
+    contract_balance = fetch_total_asset_overview()
+    if contract_balance <= 0:
+        print("[ERROR] No contract balance available. Aborting.")
+        return
+
+    volume_multiplier = volume_multipliers.get(symbol)
+
+    if volume_multiplier is None:
+        print(f"[ERROR] Missing volume multiplier for {symbol}.")
+        return
+
+    risk_multiplier = {
+        "BONK_USDT": 2,
+        "SHIB_USDT": 0.25,
+        "DOGE_USDT": 0.25,
+        "TON_USDT": 0.25,
+        "POPCAT_USDT": 0.25
+    }.get(symbol, 1)
+
+
+    scaled_target_usdt = contract_balance * risk_multiplier
+
+    price, price_time = get_recent_trade_price(symbol)
+    vol = int(scaled_target_usdt / (price * volume_multiplier))
+    leverage = 5  # ← Random value; adjust per symbol later if needed
+
+    print(f"[INFO] Using recent deal price {price} from {price_time}")
+    print(f"[INFO] Adjusted target USDT: {scaled_target_usdt:.2f}, computed volume = {vol}")
+    print(f"[INFO] Leverage (hardcoded): {leverage}")
 
     payload = {
         "symbol": symbol,
         "side": side,
         "openType": 1,
         "type": "5",
-        "vol": 4,
+        "vol": vol,
         "leverage": leverage,
         "marketCeiling": False,
         "bboPriceType": 0,
@@ -138,5 +159,6 @@ if __name__ == "__main__":
     symbol = sys.argv[2].upper()
 
     open_trade(side, symbol)
+
 
 
